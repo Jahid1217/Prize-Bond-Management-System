@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ink: #152821;
+  --muted: #52655b;
+  --surface: #fff;
+  --border: #dce6df;
+  --accent: #126344;
+  --accent-light: #e8f4ed;
+  --sidebar: #13362b;
+}
+body { margin: 0; background: #f4f7f3; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+@layer base { h1, h2, p { margin: 0; } }
+h1 { font-size: clamp(1.9rem, 4vw, 2.65rem); font-weight: 730; letter-spacing: -.045em; line-height: 1.12; }
+h2 { font-size: 1.17rem; font-weight: 700; letter-spacing: -.015em; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 2px solid #367850; outline-offset: 3px; }
+a { color: var(--accent); font-weight: 650; text-decoration: underline; }
+.muted { color: var(--muted); }
+.digits { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.shell { min-height: 100dvh; display: grid; grid-template-columns: 234px minmax(0, 1fr); }
+.sidebar { background: var(--sidebar); color: white; display: flex; flex-direction: column; align-self: start; position: sticky; top: 0; height: 100dvh; padding: 24px 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -.02em; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 9px; font: 750 19px/1 system-ui; color: var(--sidebar); background: #c0ea9c; }
+.sidebar nav { margin: 35px 0 20px; display: grid; gap: 5px; }
+.sidebar button { color: #e3efe7; }
+.sidebar nav button { display: flex; text-align: left; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 8px; }
+.sidebar nav button span { width: 17px; text-align: center; font-size: 1.12em; }
+.sidebar nav button:hover, .sidebar nav button[aria-current] { background: #274d3e; color: #fff; }
+.sidebar :focus-visible { outline-color: #c0ea9c; }
+.account { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 0 0; border-top: 1px solid #ffffff30; font-size: .8rem; }
+.account-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.account button { padding: 5px 7px; border-radius: 7px; background: #274d3e; }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #345a49; }
+.workspace { width: 100%; max-width: 1440px; padding: clamp(19px, 4vw, 53px); min-width: 0; }
+.page-heading { margin-bottom: 25px; }
+.page-heading p { margin-top: 8px; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); gap: 12px; }
+.metric, .panel, .auth-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.metric { padding: 16px; }
+.metric-icon { display: grid; place-items: center; width: 34px; height: 34px; background: var(--accent-light); color: var(--accent); border-radius: 9px; font-weight: 750; }
+.metric p { margin: 10px 0 4px; font-size: .82rem; }
+.metric strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.panel { padding: clamp(13px, 3vw, 24px); }
+.section-heading, .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.section-heading { justify-content: space-between; }
+.table-wrap { overflow: auto; max-height: 580px; margin-top: 12px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; text-align: left; font-size: .87rem; }
+th, td { padding: 11px 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+th { position: sticky; top: 0; background: #edf3ee; color: #345146; white-space: nowrap; }
+.empty { padding: 19px 0 1px; color: var(--muted); }
+.btn, .secondary { border: 1px solid transparent; border-radius: 8px; padding: 9px 13px; font-weight: 650; }
+.btn { background: var(--accent); color: white; }
+.btn:hover:not(:disabled) { background: #0b5035; }
+.secondary { background: white; border-color: var(--border); color: var(--ink); }
+.secondary:hover:not(:disabled) { background: var(--accent-light); }
+.form-stack { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.no-top { margin-top: 0; }
+label { display: block; font-weight: 650; }
+.field { width: 100%; display: block; border: 1px solid #adbbb3; padding: 10px 12px; border-radius: 8px; background: white; color: var(--ink); font-weight: 400; }
+label .field { margin-top: 5px; }
+textarea { resize: vertical; }
+.upload { border: 1px dashed #a0b5a9; border-radius: 10px; padding: 14px; background: #f6faf6; }
+.upload span { display: block; font-weight: 400; margin-top: 6px; }
+input::file-selector-button { margin-right: 10px; }
+.pill { display: inline-block; padding: 3px 8px; font-size: .77rem; font-weight: 650; border-radius: 7px; }
+.ready, .form-success { color: #125a3d; background: var(--accent-light); }
+.duplicate { color: #704601; background: #fff4dc; }
+.invalid, .form-error, .toast-error { color: #8c2629; background: #fff0f0; }
+.form-error, .form-success { padding: 10px; border-radius: 7px; }
+.original { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f7f3; border-radius: 8px; padding: 12px; margin: 12px 0; }
+.toast { position: fixed; z-index: 2; bottom: 18px; right: 18px; max-width: calc(100% - 36px); display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid #98b4a4; border-radius: 9px; box-shadow: 0 5px 20px #17362a1a; }
+.toast:not(.toast-error) { background: #e8f4ed; color: #125a3d; }
+.toast button { padding: 0 4px; font-size: 1.2rem; }
+.auth-screen { display: grid; place-items: center; min-height: 100dvh; padding: 18px; background: radial-gradient(ellipse at top left, #dcecd8, transparent 65%), #f4f7f3; }
+.auth-box { width: min(100%, 440px); padding: clamp(20px, 5vw, 35px); }
+.auth-box h1 { margin-top: 26px; }
+.auth-box h1 + p, .auth-box > .form-error { margin-top: 9px; }
+@media (max-width: 740px) {
+  .shell { display: block; }
+  .sidebar { position: static; height: auto; padding: 14px; }
+  .sidebar nav { display: flex; flex-wrap: wrap; margin: 12px 0; }
+  .sidebar nav button { padding: 7px 9px; }
+  .account { width: 100%; padding-top: 8px; }
+}
