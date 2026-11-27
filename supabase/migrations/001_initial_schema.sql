@@ -25,3 +25,5 @@ create table if not exists public.import_history (
 
 alter table public.prize_bonds enable row level security;
 alter table public.import_history enable row level security;
+
+notify pgrst, 'reload schema';

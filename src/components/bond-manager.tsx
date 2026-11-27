@@ -1,11 +1,10 @@
 "use client";
 
-import { createBrowserClient } from "@supabase/ssr";
 import { useActionState, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { logout } from "@/app/auth/actions";
-import { validateBond, type Bond, type SearchResult } from "@/lib/normalize";
+import { toEnglishDigits, validateBond, type Bond, type SearchResult } from "@/lib/normalize";
 import type { ImportRow, ImportSummary, PreviewRow } from "@/lib/import-rows";
-import { readImport, exportSearch, type ExportKind } from "@/lib/spreadsheet";
+import { readImport, exportSearch, downloadExcelTemplate, type ExportKind } from "@/lib/spreadsheet";
 
 const sections = ["Dashboard", "Add Number", "Bulk Import", "Search Numbers", "Records"] as const;
 const glyphs = ["▦", "+", "↥", "⌕", "≡"];
@@ -79,30 +78,75 @@ function LoadState({ error, retry }: { error?: string; retry: () => void }) {
     : <p className="panel muted" role="status">Loading…</p>;
 }
 
+const quickActions: { section: Section; icon: string; text: string; cta: string; tone: string }[] = [
+  { section: "Add Number", icon: "+", text: "Save one prize bond with an optional two-letter alphabet.", cta: "Add a number", tone: "green" },
+  { section: "Bulk Import", icon: "↥", text: "Upload an Excel or CSV file, review every row, then confirm.", cta: "Import a file", tone: "blue" },
+  { section: "Search Numbers", icon: "⌕", text: "Check up to 50 numbers at once and export the results.", cta: "Search numbers", tone: "amber" },
+];
+
+function TemplateLinks({ compact = false }: { compact?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    setBusy(true);
+    setError("");
+    try { await downloadExcelTemplate(); }
+    catch { setError("Could not download the Excel template. Try again."); }
+    finally { setBusy(false); }
+  }
+  return <div className="button-row">
+    <a className={compact ? "template-link" : "secondary template-btn"} href="/prize-bond-template.csv" download>⤓ CSV template</a>
+    <button type="button" className={compact ? "template-link" : "secondary template-btn"} disabled={busy} onClick={download}>{busy ? "Preparing template…" : "⤓ Excel template"}</button>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </div>;
+}
+
 function Dashboard({ navigate }: { navigate: (section: Section) => void }) {
   const { data, error, retry } = useLoad<DashboardData>("dashboard");
-  if (!data) return <LoadState error={error} retry={retry} />;
-  const metrics = [
+  const metrics = data ? [
     ["Total prize bond records", data.total], ["Total unique numbers", data.unique_numbers],
     ["Records with alphabet", data.with_alphabet], ["Records without alphabet", data.without_alphabet],
     ["Total imports", data.import_count],
-  ] as const;
+  ] as const : [];
   return <>
-    <div className="metrics">{metrics.map(([label, value], index) => <div className="metric" key={label}>
-      <span className="metric-icon" aria-hidden="true">{["≡", "#", "A", "∅", "↥"][index]}</span>
-      <p className="muted">{label}</p><strong>{value.toLocaleString()}</strong>
-    </div>)}</div>
-    <div className="panel mt-6">
-      <div className="section-heading"><h2>Recent imports</h2><button className="secondary" onClick={() => navigate("Bulk Import")}>Bulk import</button></div>
-      <DataTable headers={["File", "Date", "Rows", "Added", "Duplicates", "Invalid"]} empty="No imports yet."
-        rows={data.recent.map(row => [row.file_name, dateLabel(row.created_at), row.total_rows, row.successful_rows, row.duplicate_rows, row.invalid_rows])} />
-    </div>
+    <section aria-labelledby="quick-actions">
+      <h2 id="quick-actions" className="sr-only">Quick actions</h2>
+      <div className="actions">{quickActions.map(action => <button type="button" key={action.section}
+        className={`action-card tone-${action.tone}`} onClick={() => navigate(action.section)}>
+        <span className="action-icon" aria-hidden="true">{action.icon}</span>
+        <span className="action-title">{action.section}</span>
+        <span className="action-text">{action.text}</span>
+        <span className="action-cta">{action.cta} <span aria-hidden="true">→</span></span>
+      </button>)}</div>
+      <div className="template-bar"><span><strong>Have many numbers?</strong> <span className="muted">Download a template, fill it in, and upload it in Bulk Import.</span></span><TemplateLinks compact /></div>
+    </section>
+    {!data ? <div className="mt-6"><LoadState error={error} retry={retry} /></div> : <>
+      {data.total === 0 && <div className="welcome mt-6">
+        <h2>Your database is empty</h2>
+        <p className="muted mt-1">Add your first prize bond number, or import many at once with the CSV template.</p>
+        <div className="button-row mt-4"><button className="btn" onClick={() => navigate("Add Number")}>+ Add first number</button>
+          <button className="secondary" onClick={() => navigate("Bulk Import")}>↥ Bulk import</button></div>
+      </div>}
+      <h2 className="mt-8 mb-3">Overview</h2>
+      <div className="metrics">{metrics.map(([label, value], index) => <div className="metric" key={label}>
+        <span className="metric-icon" aria-hidden="true">{["≡", "#", "A", "∅", "↥"][index]}</span>
+        <p className="muted">{label}</p><strong>{value.toLocaleString()}</strong>
+      </div>)}</div>
+      <div className="panel mt-6">
+        <div className="section-heading"><h2>Recent imports</h2><button className="secondary" onClick={() => navigate("Bulk Import")}>↥ Bulk import</button></div>
+        <DataTable headers={["File", "Date", "Rows", "Added", "Duplicates", "Invalid"]} empty="No imports yet. Your recent uploads will show up here."
+          rows={data.recent.map(row => [row.file_name, dateLabel(row.created_at), row.total_rows, row.successful_rows, row.duplicate_rows, row.invalid_rows])} />
+      </div>
+    </>}
   </>;
 }
 
 function AddNumber({ notify }: { notify: Notify }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [number, setNumber] = useState("");
+  const [saved, setSaved] = useState<{ alphabet: string | null; number: string }[]>([]);
+  const digits = toEnglishDigits(number.trim());
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -113,20 +157,36 @@ function AddNumber({ notify }: { notify: Notify }) {
     setBusy(true);
     try {
       await api("bonds", result.record);
-      form.reset();
-      notify(`Saved prize bond ${result.record.number}.`);
+      const record = result.record;
+      form.reset(); setNumber("");
+      setSaved(previous => [record, ...previous].slice(0, 10));
+      notify(`Saved prize bond ${record.alphabet ? `${record.alphabet} ` : ""}${record.number}.`);
+      window.setTimeout(() => form.querySelector<HTMLInputElement>("[name=number]")?.focus());
     } catch (error) { setError(errorMessage(error)); }
     finally { setBusy(false); }
   }
-  return <section className="panel max-w-xl"><h2>Record details</h2>
-    <form className="form-stack" onSubmit={add}>
-      <label>Alphabet <span className="muted">(optional)</span><input className="field" name="alphabet" placeholder="AB" maxLength={32} disabled={busy} /></label>
-      <label>Prize bond number<input className="field digits" name="number" inputMode="numeric" placeholder="0284749" required maxLength={64} disabled={busy} aria-describedby="digits-help" /></label>
-      <p id="digits-help" className="muted">Enter seven Bangla or English digits, including any leading zero.</p>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="btn self-start" disabled={busy}>{busy ? "Saving…" : "Save number"}</button>
-    </form>
-  </section>;
+  return <div className="two-col">
+    <section className="panel"><h2>Record details</h2>
+      <form className="form-stack" onSubmit={add}>
+        <label>Alphabet <span className="muted">(optional)</span><input className="field uppercase" name="alphabet" placeholder="AB" maxLength={32} autoComplete="off" disabled={busy} /></label>
+        <label>Prize bond number<input className="field digits big-field" name="number" inputMode="numeric" placeholder="0284749" required maxLength={64}
+          autoComplete="off" autoFocus disabled={busy} aria-describedby="digits-help" value={number} onChange={event => setNumber(event.target.value)} /></label>
+        <p id="digits-help" className="muted">
+          {digits ? <><span className={/^[0-9]{7}$/.test(digits) ? "ok-text" : ""}>{digits.replace(/\D/g, "").length}/7 digits</span>
+            {digits !== number.trim() && <> · will be saved as <span className="digits">{digits}</span></>}</>
+            : "Enter seven Bangla or English digits, including any leading zero."}
+        </p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="btn self-start" disabled={busy}>{busy ? "Saving…" : "Save number"}</button>
+      </form>
+    </section>
+    <aside className="panel">
+      <h2>Saved just now</h2>
+      {saved.length ? <ul className="saved-list">{saved.map(row => <li key={`${row.alphabet}:${row.number}`}>
+        <span className="pill ready">✓</span><span className="digits">{row.alphabet ? `${row.alphabet} ` : ""}{row.number}</span></li>)}</ul>
+        : <p className="empty">Numbers you save will appear here. Press Enter to save quickly.</p>}
+    </aside>
+  </div>;
 }
 
 function BulkImport({ notify }: { notify: Notify }) {
@@ -134,6 +194,7 @@ function BulkImport({ notify }: { notify: Notify }) {
   const [summary, setSummary] = useState<ImportSummary>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [dragging, setDragging] = useState(false);
   const ready = pending?.preview.filter(row => row.status === "Ready").length ?? 0;
   const duplicates = pending?.preview.filter(row => row.status === "Duplicate").length ?? 0;
   const invalid = pending?.preview.filter(row => row.status === "Invalid").length ?? 0;
@@ -141,9 +202,9 @@ function BulkImport({ notify }: { notify: Notify }) {
     setBusy(true); setError(""); setPending(undefined); setSummary(undefined);
     try {
       const rows = await readImport(file);
-      const upload = { id: crypto.randomUUID(), file: file.name.slice(0, 255), rows };
-      const result = await api<{ rows: PreviewRow[] }>("import", { ...upload, mode: "preview" });
-      setPending({ ...upload, preview: result.rows });
+      const upload = { file: file.name.slice(0, 255), rows };
+      const result = await api<{ id: string; rows: PreviewRow[] }>("import", { ...upload, mode: "preview" });
+      setPending({ ...upload, id: result.id, preview: result.rows });
     } catch (error) { setError(errorMessage(error)); }
     finally { setBusy(false); }
   }
@@ -158,29 +219,51 @@ function BulkImport({ notify }: { notify: Notify }) {
     } catch (error) { setError(errorMessage(error)); }
     finally { setBusy(false); }
   }
-  return <section className="panel">
-    <h2>Upload a spreadsheet</h2>
-    <p className="muted mt-2">Use a Number header and an optional Alphabet header in the first row. Format Excel numbers as text to keep leading zeros.</p>
-    <label className="upload mt-4">Choose an Excel or CSV file<input type="file" className="field mt-2" accept=".xlsx,.xls,.csv" disabled={busy} onChange={event => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (file) void previewFile(file);
-    }} /><span className="muted">First worksheet · up to 2,000 rows · 4 MiB</span></label>
-    {busy && <p className="mt-4 muted" role="status">{pending ? "Importing…" : "Preparing preview…"}</p>}
-    {error && <p className="form-error mt-4" role="alert">{error}</p>}
-    {pending && <div className="mt-6">
-      <div className="section-heading"><h2>{summary ? "Import summary" : "Review import"}</h2>
-        {!summary && <button className="btn" disabled={busy || ready + duplicates === 0} onClick={confirm}>Confirm import</button>}</div>
-      <p className="break-all">{pending.file}</p>
-      <p className="muted mt-2">
-        {summary ? `${summary.total} total · ${summary.inserted} added · ${summary.duplicates} duplicates skipped · ${summary.invalid} invalid`
-          : `${pending.rows.length} total · ${ready + duplicates} valid · ${ready} ready to add · ${duplicates} duplicates · ${invalid} invalid`}
-      </p>
-      {!summary && <p className="muted mt-2">Only valid, new records will be added. Duplicates are checked again when you confirm.</p>}
+  function reset() { setPending(undefined); setSummary(undefined); setError(""); }
+  return <>
+    {!pending && <section className="panel">
+      <ol className="steps">
+        <li><span className="step-no">1</span><div><h2>Download a template</h2>
+          <p className="muted mt-1">Start from a ready-made file with the correct headers.</p><div className="mt-3"><TemplateLinks /></div></div></li>
+        <li><span className="step-no">2</span><div><h2>Fill in your numbers</h2>
+          <p className="muted mt-1">Keep the header row. <b>Alphabet</b> is optional (two English letters). <b>Number</b> must be 7 digits, including leading zeros.</p>
+          <table className="example mt-3"><thead><tr><th>Alphabet</th><th>Number</th></tr></thead>
+            <tbody><tr><td>AB</td><td className="digits">0284749</td></tr><tr><td>CD</td><td className="digits">2004791</td></tr><tr><td className="muted">(blank)</td><td className="digits">1234567</td></tr></tbody></table>
+          <p className="muted mt-2 text-sm">Tip: In Excel, format the Number column as <b>Text</b> so leading zeros are kept.</p></div></li>
+        <li><span className="step-no">3</span><div className="grow"><h2>Upload and review</h2>
+          <label className={`dropzone mt-3 ${dragging ? "dragging" : ""}`}
+            onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
+            onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file && !busy) void previewFile(file); }}>
+            <span className="drop-icon" aria-hidden="true">↥</span>
+            <span className="drop-title">{busy ? "Preparing preview…" : "Drop your file here, or click to choose"}</span>
+            <span className="muted">.xlsx, .xls or .csv · first worksheet · up to 2,000 rows · 4 MiB</span>
+            <input type="file" className="sr-only" accept=".xlsx,.xls,.csv" disabled={busy} onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void previewFile(file);
+            }} />
+          </label>
+          {error && <p className="form-error mt-4" role="alert">{error}</p>}
+        </div></li>
+      </ol>
+    </section>}
+    {pending && <section className="panel">
+      <div className="section-heading"><div><h2>{summary ? "Import complete" : "Review import"}</h2><p className="muted break-all">{pending.file} · {pending.rows.length} rows</p></div>
+        <div className="button-row">
+          <button className="secondary" disabled={busy} onClick={reset}>{summary ? "Import another file" : "Choose a different file"}</button>
+          {!summary && <button className="btn" disabled={busy || ready + duplicates === 0} onClick={confirm}>{busy ? "Importing…" : "Confirm import"}</button>}
+        </div></div>
+      <div className="stat-chips mt-4">{(summary
+        ? [["ready", "Added", summary.inserted], ["duplicate", "Duplicates skipped", summary.duplicates], ["invalid", "Invalid", summary.invalid]]
+        : [["valid", "Valid", ready + duplicates], ["ready", "Ready to add", ready], ["duplicate", "Duplicates", duplicates], ["invalid", "Invalid", invalid]]
+      ).map(([tone, label, value]) => <div key={tone} className={`stat-chip ${tone}`}><strong>{Number(value).toLocaleString()}</strong><span>{label}</span></div>)}</div>
+      {!summary && <p className="muted mt-3">Only valid, new records will be added. Duplicates are checked again when you confirm.</p>}
+      {busy && <p className="mt-3 muted" role="status">Importing…</p>}
+      {error && <p className="form-error mt-4" role="alert">{error}</p>}
       <div className="mt-4"><DataTable headers={["Row", "Alphabet", "Number", summary ? "Preview status" : "Status", "Reason"]} empty="No rows."
-        rows={pending.preview.map(row => [row.row, row.alphabet || "—", <span className="digits">{row.number || "—"}</span>, <span className={`pill ${row.status.toLowerCase()}`}>{row.status}</span>, row.reason || "—"])} /></div>
-    </div>}
-  </section>;
+        rows={pending.preview.map(row => [row.row, row.alphabet || "—", <span key="number" className="digits">{row.number || "—"}</span>, <span key="status" className={`pill ${row.status.toLowerCase()}`}>{row.status}</span>, row.reason || "—"])} /></div>
+    </section>}
+  </>;
 }
 
 const exportsList: [ExportKind, string][] = [
@@ -214,13 +297,16 @@ function SearchNumbers({ notify }: { notify: Notify }) {
       <button className="btn self-start" disabled={busy}>{busy ? "Searching…" : "Search numbers"}</button>
     </form></section>
     {report && <>
-      <section className="panel mt-5"><h2>Search summary</h2><pre className="original">{report.original}</pre>
+      <section className="panel mt-5"><h2>Search summary</h2>
+        <div className="stat-chips mt-3">{([["ready", "Matched", report.matched.length], ["duplicate", "Not found", report.missing.length], ["invalid", "Invalid", report.invalid.length]] as const)
+          .map(([tone, label, value]) => <div key={tone} className={`stat-chip ${tone}`}><strong>{value}</strong><span>{label}</span></div>)}</div>
+        <pre className="original">{report.original}</pre>
         <div className="button-row">{exportsList.map(([kind, label]) => <button className="secondary" key={kind} onClick={() => download(kind)} disabled={exporting}>{label}</button>)}</div>
       </section>
       <section className="panel mt-5"><h2>Matched ({report.matched.length})</h2><DataTable empty="No matching records." headers={["Alphabet", "Prize bond number", "Match status"]}
-        rows={report.matched.map(row => [row.alphabet ?? "—", <span className="digits">{row.number}</span>, <span className="pill ready">Matched</span>])} /></section>
+        rows={report.matched.map(row => [row.alphabet ?? "—", <span key="number" className="digits">{row.number}</span>, <span key="status" className="pill ready">Matched</span>])} /></section>
       <section className="panel mt-5"><h2>Not found ({report.missing.length})</h2><DataTable empty="No numbers in this category." headers={["Original input", "Prize bond number"]}
-        rows={report.missing.map(row => [row.input, <span className="digits">{row.number}</span>])} /></section>
+        rows={report.missing.map(row => [row.input, <span key="number" className="digits">{row.number}</span>])} /></section>
       <section className="panel mt-5"><h2>Invalid ({report.invalid.length})</h2><DataTable empty="No invalid inputs." headers={["Original input", "Reason"]}
         rows={report.invalid.map(row => [row.input, row.reason])} /></section>
     </>}
@@ -233,16 +319,16 @@ function Records() {
   const { data, error, retry } = useLoad<RecordPage>(cursor ? `bonds?${new URLSearchParams(cursor)}` : "bonds");
   return <section className="panel"><div className="section-heading"><h2>All prize bonds</h2><button className="secondary" onClick={() => { setPages([null]); retry(); }}>Refresh</button></div>
     {data ? <DataTable empty="No prize bonds have been added." headers={["Alphabet", "Prize bond number", "Added"]}
-      rows={data.records.map(row => [row.alphabet ?? "—", <span className="digits">{row.number}</span>, dateLabel(row.created_at)])} /> : <LoadState error={error} retry={retry} />}
+      rows={data.records.map(row => [row.alphabet ?? "—", <span key="number" className="digits">{row.number}</span>, dateLabel(row.created_at)])} /> : <LoadState error={error} retry={retry} />}
     <div className="button-row mt-4"><button className="secondary" disabled={pages.length === 1} onClick={() => setPages(previous => previous.slice(0, -1))}>Previous</button>
       <span className="muted">Page {pages.length}</span><button className="secondary" disabled={!data?.next} onClick={() => { if (data?.next) setPages([...pages, data.next]); }}>Next</button></div>
   </section>;
 }
 
 const descriptions: Record<Section, string> = {
-  Dashboard: "An overview of your shared prize bond database.",
+  Dashboard: "What would you like to do today? Pick a quick action or check the overview below.",
   "Add Number": "Save a single prize bond record.",
-  "Bulk Import": "Preview spreadsheet rows before adding them to the database.",
+  "Bulk Import": "Add many numbers at once from an Excel or CSV file. Nothing is saved until you confirm.",
   "Search Numbers": "Look up exact matches across all alphabets.",
   Records: "Browse the shared database, newest records first.",
 };
@@ -252,14 +338,6 @@ export default function BondManager({ name }: { name: string }) {
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
   const [logoutState, logoutAction, signingOut] = useActionState(logout, {});
   const notify = useCallback<Notify>((message, error = false) => setNotice({ message, error }), []);
-
-  useEffect(() => {
-    const auth = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-    const { data: { subscription } } = auth.auth.onAuthStateChange(event => {
-      if (event === "SIGNED_OUT") window.location.assign("/login");
-    });
-    return () => subscription.unsubscribe();
-  }, []);
 
   useEffect(() => {
     if (!notice || notice.error) return;
@@ -279,7 +357,7 @@ export default function BondManager({ name }: { name: string }) {
       </div>
     </aside>
     <main className="workspace">
-      <header className="page-heading"><h1>{section}</h1><p className="muted">{descriptions[section]}</p></header>
+      <header className="page-heading"><h1>{section === "Dashboard" ? `Welcome, ${name}` : section}</h1><p className="muted">{descriptions[section]}</p></header>
       {section === "Dashboard" && <Dashboard navigate={setSection} />}
       {section === "Add Number" && <AddNumber notify={notify} />}
       {section === "Bulk Import" && <BulkImport notify={notify} />}

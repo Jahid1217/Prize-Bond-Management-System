@@ -32,6 +32,10 @@ export async function readImport(file: File): Promise<ImportRow[]> {
   const number = headers.findIndex(header => numberHeaders.has(header));
   const alphabet = headers.findIndex(header => alphabetHeaders.has(header));
   if (number < 0) throw new Error("Row 1 must contain a Number header.");
+  if (headers.filter(header => numberHeaders.has(header)).length > 1 ||
+      headers.filter(header => alphabetHeaders.has(header)).length > 1) {
+    throw new Error("Use one Number column and at most one Alphabet column.");
+  }
   if (range.e.r < 1) throw new Error("The spreadsheet contains headers only.");
   const limitCell = (value: string) => {
     const trimmed = value.trim();
@@ -42,6 +46,29 @@ export async function readImport(file: File): Promise<ImportRow[]> {
     number: limitCell(cell(index + 1, number, true)),
     alphabet: limitCell(cell(index + 1, alphabet, false)),
   }));
+}
+
+export const templateRows = [["Alphabet", "Number"], ["AB", "0284749"], ["CD", "2004791"], ["", "1234567"]];
+
+export async function downloadExcelTemplate() {
+  const xlsx = await import("xlsx");
+  const sheet = xlsx.utils.aoa_to_sheet(templateRows);
+  for (let row = 1; row < templateRows.length; row++) sheet[xlsx.utils.encode_cell({ r: row, c: 1 })].z = "@";
+  sheet["!cols"] = [{ wch: 12 }, { wch: 16 }];
+  const help = xlsx.utils.aoa_to_sheet([
+    ["How to fill this template"],
+    ["1. Keep the header row: Alphabet, Number."],
+    ["2. Alphabet is optional: two English letters such as AB, or leave it blank."],
+    ["3. Number must be exactly 7 digits (English or Bangla), including leading zeros."],
+    ["   Tip: format the Number column as Text before typing, or Excel drops leading zeros."],
+    ["4. Replace the sample rows with your own. Up to 2,000 rows."],
+    ["5. Upload this file in Bulk Import, review the preview, then confirm."],
+  ]);
+  help["!cols"] = [{ wch: 80 }];
+  const book = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(book, sheet, "Prize bonds");
+  xlsx.utils.book_append_sheet(book, help, "Instructions");
+  xlsx.writeFile(book, "prize-bond-template.xlsx");
 }
 
 export type ExportKind = "matched" | "missing" | "invalid" | "complete";

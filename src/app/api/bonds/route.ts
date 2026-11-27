@@ -11,7 +11,7 @@ export const POST = protectedRoute(async (request, db, userId) => {
   if (!parsed.success) return json({ error: "Supply a prize bond number and optional alphabet." }, 400);
   const { record, error: validation } = validateBond(parsed.data.alphabet ?? "", parsed.data.number);
   if (!record) return json({ error: validation }, 400);
-  const { data, error } = await db.from("prize_bonds").insert({ ...record, created_by: userId }).select("id,alphabet,number,created_at").single();
+  const { data, error } = await db.from("prize_bonds").insert({ ...record, app_created_by: userId }).select("id,alphabet,number,created_at").single();
   if (error?.code === "23505") return json({ error: "This alphabet and number combination already exists." }, 409);
   if (error) throw error;
   return json({ record: data }, 201);

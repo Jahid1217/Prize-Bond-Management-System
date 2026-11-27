@@ -1,14 +1,19 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import BondManager from "@/components/bond-manager";
-import { createSupabaseAuth } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/session";
+import { describeDatabaseError } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 
 export default async function Dashboard() {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return <main className="auth-screen"><div className="auth-box"><h1>Connect Supabase</h1><p className="muted">Set the environment variables and apply the migrations using the project README.</p></div></main>;
+  let user;
+  try {
+    user = await getSessionUser();
+  } catch (error) {
+    const message = describeDatabaseError(error) ?? "Try again to check your session.";
+    return <main className="auth-screen"><div className="auth-box"><h1>Could not load your session</h1><p className="muted">{message}</p><Link className="mt-4 inline-block" href="/dashboard">Try again</Link></div></main>;
   }
-  const auth = await createSupabaseAuth();
-  const { data: { user } } = await auth.auth.getUser();
   if (!user) redirect("/login");
-  const name = user.user_metadata?.full_name;
-  return <BondManager name={typeof name === "string" && name.trim() ? name.trim().slice(0, 100) : user.email ?? "Account"} />;
+  return <BondManager name={user.username} />;
 }

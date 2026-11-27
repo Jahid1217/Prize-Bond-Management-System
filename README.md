@@ -1,37 +1,34 @@
 # Prize Bond Manager
 
-Prize Bond Manager is a shared registry for seven-digit prize bonds. It uses Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth and PostgreSQL, and SheetJS. Every signed-in user has the same dashboard and can add, import, browse, search and export records.
+Prize Bond Manager is a shared registry for seven-digit prize bonds. It uses Next.js App Router, TypeScript, Tailwind CSS, Supabase PostgreSQL, and SheetJS. Signed-in users can add, import, browse, search, and export records.
 
 ## Local setup
 
 1. Install Node.js 22 LTS or newer and npm.
-2. Run `npm install`. The SheetJS package is pinned to its official CDN tarball. This install creates a lockfile. Commit it when putting the project under version control, then use `npm ci` for subsequent installs.
-3. Copy `.env.local.example` to `.env.local` and populate the following values from your Supabase project.
+2. Run `npm ci`. The lockfile pins SheetJS to its official CDN tarball.
+3. Use your local `.env` or copy `.env.local.example` to `.env.local`. Set the database connection values.
 
    | Variable | Value |
    | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable key or legacy anon key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key or legacy service-role key. Configure it only on the server. |
+   | `SUPABASE_SERVICE_ROLE_KEY` | The project's server-only Supabase secret key (`sb_secret_…`) or legacy service-role key |
 
-4. In the Supabase SQL Editor run `supabase/migrations/001_initial_schema.sql` followed by `supabase/migrations/002_operations.sql`. If the original starter's first migration is already applied, run the second migration to install the new operations.
-5. In Supabase Authentication, enable email/password and allow new user signups. Keep email confirmation enabled and configure SMTP for the addresses you plan to serve. Set the Auth Site URL to `http://localhost:3000` for local testing or the deployed HTTPS origin for production.
-6. In Authentication → Email Templates → Confirm signup, configure a token-hash link for the server-side confirmation route.
-
-   ```html
-   <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}">Confirm email address</a>
-   ```
-
-7. Run `npm run dev` and open `http://localhost:3000`. Register an account and follow the confirmation link. Supabase manages session persistence and refresh. If you use a separate staging project, configure its own Auth Site URL and email settings.
+4. In the Supabase SQL Editor, run each file in `supabase/migrations` in numeric order (001, 002, 003). The migrations are safe to re-run, so you can apply all three on a new or partially set-up database.
+5. Run `npm run dev` and open `http://localhost:3000/register`. Create a username and password to open the dashboard. After signing out, use the same credentials at `/login`.
 
 ## Run on Vercel
 
-1. Push the extracted source to a Git repository and import it as a Next.js project on Vercel.
-2. Choose Node.js 22.x or newer and configure all three Supabase environment variables for the intended deployment environment.
-3. Apply both migrations to the target database and deploy. Update the Supabase Auth Site URL to the deployed HTTPS origin. For preview environments with separate URLs, use a separate Supabase Auth configuration if you need confirmation links to return to those previews.
-4. Run the verification checklist below against the deployed URL. No separate backend server is required.
+1. Import the source repository as a Next.js project and choose Node.js 22.x or newer.
+2. Configure the two database environment variables for the deployment.
+3. Apply the database migrations and deploy. Run the verification checklist below.
 
-Registration is open to anyone allowed to sign up by your Supabase Auth configuration. Every registered account can access the shared dataset. Row Level Security and explicit grants block direct table access with public or authenticated API keys. The Next.js server verifies the user's identity before making privileged database calls.
+## Accounts and sessions
+
+Registration uses a case-insensitive username and a password. Accounts live in PostgreSQL. The app stores salted scrypt password hashes and uses an HTTP-only session cookie. Sessions expire after 30 days, and logout revokes the current session. Login and registration attempts are limited in the database.
+
+The migration keeps existing prize bond records and import history. Accounts from the previous Supabase Auth setup need to register a username and password. All signed-in users share the same prize bond data. Public database roles have no access to the account or session tables. The Supabase publishable key and email settings are unnecessary for this login flow.
+
+If login reports a database configuration error, get the secret key from **Supabase → Settings → API Keys** and set it as `SUPABASE_SERVICE_ROLE_KEY`. Restart the app after changing the environment. Apply migration 003 if the login tables are unavailable.
 
 ## Import and search
 
@@ -55,10 +52,10 @@ Search accepts up to 50 comma-, space-, or newline-separated entries, each with 
 
 Run `npm run lint`, `npm run typecheck`, and `npm run build` after installing dependencies.
 
-1. Register using a new email, test a mismatched password confirmation, then repeat registration with the same email. Confirm the new account by email and sign in. Verify that login lands on the dashboard.
-2. Reload the dashboard to verify session persistence. In a test Supabase project, cross the configured access-token expiry and verify that a protected API request still succeeds after refresh. Sign out and verify that the dashboard redirects and a protected API GET returns HTTP 401.
+1. Register a new username and verify that the dashboard opens. Try registering the same username with different capitalization and check that the duplicate is rejected. Sign out, test a wrong password, then sign back in with the correct password.
+2. Reload the dashboard to verify that the session persists. Sign out and verify that the dashboard redirects to login and a protected API GET returns HTTP 401.
 3. In an empty test database, preview the CSV above. Confirm four rows are added, one is skipped as a duplicate and one is invalid. Repeat the import using an Excel workbook with the same values to check existing-duplicate detection. Add `AB 0284749` manually, then submit it again and verify the duplicate warning.
 4. Search for `XY 2004791, ০২৮৪৭৪৯, 7777777, 12345`. Confirm the three records for `2004791` and the two for `0284749` are matched, `7777777` is not found, and `12345` is invalid. Check each export and verify `0284749` is stored as text.
 5. Add enough records to cross 25 results. Use Next and Previous, verify each record appears once while the dataset is unchanged, and try a malformed cursor on `/api/bonds` to verify HTTP 400. In a disposable environment, simulate a backend failure and verify the UI shows an error with a retry path.
 
-References: [Supabase server-side authentication](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs&queryGroups=framework&router=app) · [SheetJS package installation](https://docs.sheetjs.com/docs/getting-started/installation/frameworks/) · [Vercel function limits](https://vercel.com/docs/functions/limitations)
+References: [SheetJS package installation](https://docs.sheetjs.com/docs/getting-started/installation/frameworks/) · [Vercel function limits](https://vercel.com/docs/functions/limitations)

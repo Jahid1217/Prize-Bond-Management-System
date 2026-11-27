@@ -86,4 +86,6 @@ grant execute on function public.search_prize_bonds(text[]), public.existing_pri
   public.prize_bond_dashboard(), public.confirm_prize_bond_import(uuid, uuid, text, integer, integer, jsonb)
   to service_role;
 
+notify pgrst, 'reload schema';
+
 commit;
